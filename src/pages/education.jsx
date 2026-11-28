@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { motion } from "framer-motion";
 import { supabase } from "../lib/supabase";
 import { educationData } from "../data/education";
@@ -28,6 +28,51 @@ const rightVariant = {
         },
     },
 };
+
+// Automatically plays videos when visible and pauses them when out of view.
+function AutoVideo({ src, label }) {
+    const ref = useRef(null);
+
+    useEffect(() => {
+        const video = ref.current;
+        if (!video) return;
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                entries.forEach((entry) => {
+                    if (entry.isIntersecting && entry.intersectionRatio >= 0.35) {
+                        video.play().catch(() => { });
+                    } else {
+                        video.pause();
+                    }
+                });
+            },
+            { threshold: [0, 0.35, 0.6, 1] }
+        );
+
+        observer.observe(video);
+
+        return () => observer.disconnect();
+    }, []);
+
+    return (
+        <video
+            ref={ref}
+            src={src}
+            aria-label={label || "Education video"}
+            className="aspect-[16/10] w-full rounded-xl object-cover shadow-xl transition-[filter] duration-500 group-hover:brightness-110"
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="metadata"
+            disablePictureInPicture
+            disableRemotePlayback
+            controlsList="nodownload noplaybackrate nofullscreen"
+            onContextMenu={(e) => e.preventDefault()}
+        />
+    );
+}
 
 export default function Education() {
     const [education, setEducation] = useState(educationData);
@@ -71,7 +116,7 @@ export default function Education() {
 
             const mediaIds = [
                 ...new Set(
-                    data.flatMap(item => [
+                    data.flatMap((item) => [
                         item.institution_logo_media_id,
                         item.institution_image_media_id,
                     ]).filter(Boolean)
@@ -83,25 +128,29 @@ export default function Education() {
             if (mediaIds.length > 0) {
                 const { data: media, error: mediaError } = await supabase
                     .from("media_assets")
-                    .select("id, file_path, bucket_name")
+                    .select("id, file_path, bucket_name, mime_type")
                     .in("id", mediaIds);
 
                 if (mediaError) {
                     console.error("Could not load education media:", mediaError);
                 } else {
-                    (media || []).forEach(asset => {
-                        mediaById[asset.id] = supabase.storage
-                            .from(asset.bucket_name || "portfolio-media")
-                            .getPublicUrl(asset.file_path).data.publicUrl;
+                    (media || []).forEach((asset) => {
+                        mediaById[asset.id] = {
+                            url: supabase.storage
+                                .from(asset.bucket_name || "portfolio-media")
+                                .getPublicUrl(asset.file_path).data.publicUrl,
+                            mimeType: asset.mime_type || "",
+                            filePath: asset.file_path || "",
+                        };
                     });
                 }
             }
 
             if (!active) return;
 
-            const records = data.map(item => {
+            const records = data.map((item) => {
                 const fallback = educationData.find(
-                    entry => entry.institution === item.institution
+                    (entry) => entry.institution === item.institution
                 );
 
                 return {
@@ -115,8 +164,23 @@ export default function Education() {
                     imageLocation: item.image_location || "",
                     logoAlt: item.logo_alt || fallback?.logoAlt || item.institution,
                     imageAlt: item.image_alt || fallback?.imageAlt || item.institution,
-                    logo: mediaById[item.institution_logo_media_id] || fallback?.logo || "",
-                    image: mediaById[item.institution_image_media_id] || fallback?.image || "",
+                    logo:
+                        mediaById[item.institution_logo_media_id]?.url ||
+                        fallback?.logo ||
+                        "",
+                    image:
+                        mediaById[item.institution_image_media_id]?.url ||
+                        fallback?.image ||
+                        "",
+                    imageMediaType:
+                        mediaById[item.institution_image_media_id]?.mimeType ||
+                        (
+                            /\.(mp4|webm|ogg|mov)$/i.test(
+                                mediaById[item.institution_image_media_id]?.filePath || ""
+                            )
+                                ? "video/mp4"
+                                : ""
+                        ),
                 };
             });
 
@@ -138,25 +202,29 @@ export default function Education() {
                 aria-hidden="true"
                 className="relative h-[76px] w-full overflow-hidden"
                 style={{
-                    background: "linear-gradient(to bottom, #050504 0%, #140E0A 28%, #2E1C14 55%, #4E3122 78%, #6B4A3A 100%)",
+                    background:
+                        "linear-gradient(to bottom, #050504 0%, #140E0A 28%, #2E1C14 55%, #4E3122 78%, #6B4A3A 100%)",
                 }}
             >
                 <div
                     className="absolute inset-0"
                     style={{
-                        background: "radial-gradient(120% 130% at 50% -20%, rgba(5,5,4,0.95) 0%, rgba(20,14,10,0.65) 38%, rgba(107,74,58,0) 72%)",
+                        background:
+                            "radial-gradient(120% 130% at 50% -20%, rgba(5,5,4,0.95) 0%, rgba(20,14,10,0.65) 38%, rgba(107,74,58,0) 72%)",
                     }}
                 />
                 <div
                     className="absolute inset-0"
                     style={{
-                        background: "linear-gradient(to right, rgba(5,5,4,0.88) 0%, rgba(5,5,4,0.25) 18%, rgba(5,5,4,0) 42%, rgba(5,5,4,0) 58%, rgba(5,5,4,0.25) 82%, rgba(5,5,4,0.88) 100%)",
+                        background:
+                            "linear-gradient(to right, rgba(5,5,4,0.88) 0%, rgba(5,5,4,0.25) 18%, rgba(5,5,4,0) 42%, rgba(5,5,4,0) 58%, rgba(5,5,4,0.25) 82%, rgba(5,5,4,0.88) 100%)",
                     }}
                 />
                 <div
                     className="absolute inset-x-0 bottom-0 h-[22px]"
                     style={{
-                        background: "linear-gradient(to bottom, rgba(107,74,58,0) 0%, rgba(107,74,58,0.55) 55%, #6B4A3A 100%)",
+                        background:
+                            "linear-gradient(to bottom, rgba(107,74,58,0) 0%, rgba(107,74,58,0.55) 55%, #6B4A3A 100%)",
                         filter: "blur(2px)",
                     }}
                 />
@@ -179,7 +247,7 @@ export default function Education() {
 
                 {/* Education records */}
                 <motion.div
-                    key={education.map(item => item.id).join("-")}
+                    key={education.map((item) => item.id).join("-")}
                     initial="hidden"
                     whileInView="show"
                     viewport={{ once: true, amount: 0.2 }}
@@ -201,11 +269,13 @@ export default function Education() {
                                         }`}
                                 >
                                     <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-cream/15 bg-white p-1.5">
-                                        <img
-                                            src={item.logo}
-                                            alt={item.logoAlt}
-                                            className="h-full w-full object-contain"
-                                        />
+                                        {item.logo && (
+                                            <img
+                                                src={item.logo}
+                                                alt={item.logoAlt}
+                                                className="h-full w-full object-contain"
+                                            />
+                                        )}
                                     </div>
 
                                     <div>
@@ -260,7 +330,7 @@ export default function Education() {
                                             transformStyle: "preserve-3d",
                                         }}
                                     >
-                                        {/* Floating image */}
+                                        {/* Floating image or autoplay video */}
                                         <motion.div
                                             initial={false}
                                             whileHover={{
@@ -279,11 +349,18 @@ export default function Education() {
                                                 transformStyle: "preserve-3d",
                                             }}
                                         >
-                                            <img
-                                                src={item.image}
-                                                alt={item.imageAlt}
-                                                className="aspect-[16/10] w-full rounded-xl object-cover shadow-xl transition-[filter] duration-500 group-hover:brightness-110"
-                                            />
+                                            {item.imageMediaType?.startsWith("video/") ? (
+                                                <AutoVideo
+                                                    src={item.image}
+                                                    label={item.imageAlt}
+                                                />
+                                            ) : item.image ? (
+                                                <img
+                                                    src={item.image}
+                                                    alt={item.imageAlt}
+                                                    className="aspect-[16/10] w-full rounded-xl object-cover shadow-xl transition-[filter] duration-500 group-hover:brightness-110"
+                                                />
+                                            ) : null}
                                         </motion.div>
 
                                         {/* Image caption */}
