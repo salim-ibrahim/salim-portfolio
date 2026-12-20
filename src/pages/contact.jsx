@@ -218,7 +218,7 @@ function ThreadsBackground({
         };
         const col = toRgb(color);
 
-        let time = 0, last = 0, raf = 0, alive = true, visible = true, segs = 0;
+        let time = 0, last = 0, raf = 0, alive = true, segs = 0;
         const state = { w: 1, h: 1, mouse: [0.5, 0.5] };
 
         const buildStrip = (segments) => {
@@ -292,29 +292,70 @@ function ThreadsBackground({
             gl.bindVertexArray(null);
         };
 
+
         const frame = (now) => {
-            if (!alive || !visible || document.hidden) return;
-            const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60; last = now;
+            raf = 0;
+
+            if (!alive || document.hidden) return;
+
+            const dt = last
+                ? Math.min(0.05, (now - last) / 1000)
+                : 1 / 60;
+
+            last = now;
             time += dt * speed;
+
             render();
+
+            // Keep the animation running continuously.
             raf = requestAnimationFrame(frame);
+        };
+
+        const start = () => {
+            if (!alive || document.hidden || raf) return;
+
+            last = 0;
+            raf = requestAnimationFrame(frame);
+        };
+
+        const onVisibilityChange = () => {
+            if (document.hidden) {
+                cancelAnimationFrame(raf);
+                raf = 0;
+                last = 0;
+            } else {
+                start();
+            }
         };
 
         const ro = new ResizeObserver(resize);
         ro.observe(container);
-        const io = new IntersectionObserver((e) => { visible = e.some(en => en.isIntersecting); if (visible) { last = 0; if (!raf) raf = requestAnimationFrame(frame); } });
-        io.observe(container);
+
+        document.addEventListener("visibilitychange", onVisibilityChange);
+
         resize();
+        start();
+
         raf = requestAnimationFrame(frame);
 
+
         return () => {
-            alive = false; cancelAnimationFrame(raf);
-            ro.disconnect(); io.disconnect();
-            gl.deleteFramebuffer(fb); gl.deleteTexture(target);
-            gl.deleteBuffer(lineBuffer); gl.deleteBuffer(screenBuffer);
-            gl.deleteVertexArray(lineVao); gl.deleteVertexArray(screenVao);
-            gl.deleteProgram(lineProgram); gl.deleteProgram(screenProgram);
+            alive = false;
+            cancelAnimationFrame(raf);
+
+            ro.disconnect();
+            document.removeEventListener("visibilitychange", onVisibilityChange);
+
+            gl.deleteFramebuffer(fb);
+            gl.deleteTexture(target);
+            gl.deleteBuffer(lineBuffer);
+            gl.deleteBuffer(screenBuffer);
+            gl.deleteVertexArray(lineVao);
+            gl.deleteVertexArray(screenVao);
+            gl.deleteProgram(lineProgram);
+            gl.deleteProgram(screenProgram);
         };
+
     }, [color, lineCount, thickness, softness, amplitude, distance, waves, speed, split, fray, angle, taper, brightness, opacity]);
 
     return (
